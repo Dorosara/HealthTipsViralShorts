@@ -4,8 +4,9 @@
  */
 
 import { useState } from 'react';
-import { Sparkles, Video, Loader2, Download, FileText, Clapperboard, Music, Hash, AlertCircle, Calendar, ChevronLeft, ChevronRight, Users } from 'lucide-react';
+import { Sparkles, Video, Loader2, Download, FileText, Clapperboard, Music, Hash, AlertCircle, Calendar, ChevronLeft, ChevronRight, Users, Table } from 'lucide-react';
 import { GoogleGenAI, Type } from '@google/genai';
+import MediaGenerator from './components/MediaGenerator';
 
 const FRUITS = [
   "Banana", "Apple", "Orange", "Mango", "Pineapple", "Papaya", "Grapes", "Strawberry",
@@ -62,6 +63,27 @@ const getCharacterInfo = (name: string, type: 'Fruit' | 'Vegetable') => {
   };
 };
 
+const getDailyCharacters = (dayNumber: number) => {
+  const d = dayNumber - 1;
+  
+  // Fruits: offset changes every 40 days to create new pairings
+  const f1Idx = d % FRUITS.length;
+  const fOffset = (Math.floor(d / FRUITS.length) % (FRUITS.length - 1)) + 1;
+  const f2Idx = (f1Idx + fOffset) % FRUITS.length;
+  
+  // Vegetables: use a prime multiplier (7) to offset from fruits, creating unique 4-character combinations
+  const v1Idx = (d * 7) % VEGETABLES.length;
+  const vOffset = (Math.floor(d / VEGETABLES.length) % (VEGETABLES.length - 1)) + 1;
+  const v2Idx = (v1Idx + vOffset) % VEGETABLES.length;
+
+  return [
+    getCharacterInfo(FRUITS[f1Idx], 'Fruit'),
+    getCharacterInfo(FRUITS[f2Idx], 'Fruit'),
+    getCharacterInfo(VEGETABLES[v1Idx], 'Vegetable'),
+    getCharacterInfo(VEGETABLES[v2Idx], 'Vegetable'),
+  ];
+};
+
 interface GeneratedScript {
   character: string;
   title: string;
@@ -85,12 +107,8 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
 
   // Calculate today's characters based on the day number
-  const fruit1 = getCharacterInfo(FRUITS[(day - 1) * 2 % FRUITS.length], 'Fruit');
-  const fruit2 = getCharacterInfo(FRUITS[((day - 1) * 2 + 1) % FRUITS.length], 'Fruit');
-  const veg1 = getCharacterInfo(VEGETABLES[(day - 1) * 2 % VEGETABLES.length], 'Vegetable');
-  const veg2 = getCharacterInfo(VEGETABLES[((day - 1) * 2 + 1) % VEGETABLES.length], 'Vegetable');
-  
-  const todaysCharacters = [fruit1, fruit2, veg1, veg2];
+  const todaysCharacters = getDailyCharacters(day);
+  const [fruit1, fruit2, veg1, veg2] = todaysCharacters;
 
   const handleGenerate = async () => {
     setIsGenerating(true);
@@ -232,6 +250,25 @@ Return an array of exactly 4 script objects.`;
     URL.revokeObjectURL(url);
   };
 
+  const handleDownloadCalendar = () => {
+    let csvContent = "Day,Fruit 1,Fruit 2,Vegetable 1,Vegetable 2\n";
+    
+    for (let i = 1; i <= 365; i++) {
+      const chars = getDailyCharacters(i);
+      csvContent += `${i},${chars[0].name},${chars[1].name},${chars[2].name},${chars[3].name}\n`;
+    }
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = "365_Day_Content_Calendar.csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans p-4 md:p-8">
       <div className="max-w-5xl mx-auto space-y-8">
@@ -245,6 +282,15 @@ Return an array of exactly 4 script objects.`;
           <p className="text-lg text-slate-600 max-w-2xl mx-auto">
             Fully automated daily content system. Generates 4 scripts per day using recurring expert characters to build audience familiarity.
           </p>
+          <div className="pt-4">
+            <button 
+              onClick={handleDownloadCalendar}
+              className="inline-flex items-center gap-2 bg-white border border-slate-200 text-slate-700 px-6 py-3 rounded-xl font-medium hover:bg-slate-50 hover:border-slate-300 transition-all shadow-sm"
+            >
+              <Table className="w-5 h-5 text-indigo-500" />
+              Download 365-Day Calendar (CSV)
+            </button>
+          </div>
         </header>
 
         <section className="bg-white rounded-3xl shadow-sm border border-slate-200 p-6 md:p-8">
@@ -438,6 +484,11 @@ Return an array of exactly 4 script objects.`;
                         </div>
                       </div>
                     </div>
+                    
+                    <hr className="border-slate-100" />
+                    
+                    {/* Media Generation Section */}
+                    <MediaGenerator script={script} apiKey={process.env.GEMINI_API_KEY || ''} />
                   </div>
                 </div>
               ))}
